@@ -230,9 +230,9 @@ void OptionsDialog::setupUi() {
 
   layoutFormats->addLayout(headerBar);
 
-  // Group 1: Read and Write Formats (7)
+  // Group 1: Read and Write Formats (5)
   auto *grpRW = new QGroupBox(
-      tr("● Read and Write Formats (7) — Full Creation and Compression"),
+      tr("● Read and Write Formats (5) — Full Creation and Compression"),
       tabFormats);
   grpRW->setObjectName("grpRW");
   auto *gridRW = new QGridLayout(grpRW);
@@ -668,6 +668,9 @@ void OptionsDialog::registerFileAssociations(const QStringList &extensions) {
       }
 
       QString cleanExt = fmt.ext.startsWith('.') ? fmt.ext.mid(1) : fmt.ext;
+      if (cleanExt == "tar.gz") {
+        cleanExt = "tgz";
+      }
       QString specificIcon = QDir::toNativeSeparators(QDir(iconsDir).filePath(cleanExt + ".ico"));
       QString iconVal = QFile::exists(specificIcon) ? QString("%1,0").arg(specificIcon) : QString("%1,0").arg(winAppPath);
 
