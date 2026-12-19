@@ -145,7 +145,6 @@ QVariant ArchiveModel::data(const QModelIndex &index, int role) const {
         else if (ext == "tar") resolved = loadCustomIcon("tar");
         else if (ext == "tgz") resolved = loadCustomIcon("tgz");
         else if (ext == "gz" || ext == "gzip") resolved = loadCustomIcon("gz");
-        else if (ext == "bz2" || ext == "bzip2") resolved = loadCustomIcon("bz2");
         else if (ext == "iso") resolved = loadCustomIcon("iso");
         else if (ext == "img" || ext == "bin") resolved = loadCustomIcon("img");
         else if (ext == "cab") resolved = loadCustomIcon("cab");

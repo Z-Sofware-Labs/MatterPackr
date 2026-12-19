@@ -25,10 +25,46 @@
 
 namespace {
 
+QString normalizeEntryPath(const QString &entryPath, bool *isRootEntry = nullptr) {
+  if (isRootEntry)
+    *isRootEntry = false;
+
+  // Reject raw UNC paths (e.g. //server/share or \\server\share) before stripping leading slashes
+  if (entryPath.startsWith(QStringLiteral("//"))
+      || entryPath.startsWith(QStringLiteral("\\\\"))) {
+    return entryPath;
+  }
+
+  QString path = entryPath;
+  path.replace('\\', '/');
+
+  // Safely strip leading slashes (like tar and 7-Zip) BEFORE cleanPath so
+  // traversal sequences like "/../etc/passwd" cannot be collapsed away.
+  bool hadLeadingSlash = false;
+  while (path.startsWith('/')) {
+    path.remove(0, 1);
+    hadLeadingSlash = true;
+  }
+
+  if (path.isEmpty()) {
+    if (hadLeadingSlash && isRootEntry)
+      *isRootEntry = true;
+    return QString();
+  }
+
+  const QString cleaned = QDir::cleanPath(path).replace('\\', '/');
+  if (cleaned == QStringLiteral(".")) {
+    if (isRootEntry)
+      *isRootEntry = true;
+    return QString();
+  }
+  return cleaned;
+}
+
 bool isSafeEntryPath(const QString &entryPath) {
   const QString normalized = QDir::cleanPath(entryPath).replace('\\', '/');
   if (normalized.isEmpty() || normalized == "." || normalized.startsWith('/')
-      || normalized.contains(QRegularExpression(QStringLiteral("^[A-Za-z]:/")))
+      || normalized.contains(QRegularExpression(QStringLiteral("^[A-Za-z]:")))
       || normalized.startsWith("//")) {
     return false;
   }
@@ -199,16 +235,19 @@ bool listEntries(const QString &archivePath, QVector<ArchiveItem> *items,
   int status = ARCHIVE_OK;
   while ((status = archive_read_next_header(reader, &entry)) == ARCHIVE_OK) {
     const QString entryPath = QString::fromUtf8(archive_entry_pathname(entry));
-    if (!isSafeEntryPath(entryPath)) {
+    bool isRootEntry = false;
+    const QString cleanPath = normalizeEntryPath(entryPath, &isRootEntry);
+    if (isRootEntry) {
+      archive_read_data_skip(reader);
+      continue;
+    }
+
+    if (!isSafeEntryPath(cleanPath)) {
       if (errorMessage)
         *errorMessage = QObject::tr("The archive contains an unsafe path: %1").arg(entryPath);
       archive_read_free(reader);
       return false;
     }
-
-    const QString cleanPath = QDir::cleanPath(entryPath);
-    if (cleanPath == QStringLiteral("."))
-      continue;
 
     const bool directory = archive_entry_filetype(entry) == AE_IFDIR;
     const int separator = cleanPath.lastIndexOf('/');
@@ -340,11 +379,13 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
     }
 
     const QString entryPath = QString::fromUtf8(archive_entry_pathname(entry));
-    QString cleanPath = QDir::cleanPath(entryPath).replace('\\', '/');
-    while (cleanPath.startsWith('/')) {
-      cleanPath.remove(0, 1);
+    bool isRootEntry = false;
+    const QString cleanPath = normalizeEntryPath(entryPath, &isRootEntry);
+    if (isRootEntry) {
+      archive_read_data_skip(reader);
+      continue;
     }
-    if (!isSafeEntryPath(entryPath)) {
+    if (!isSafeEntryPath(cleanPath)) {
       if (errorMessage)
         *errorMessage = QObject::tr("The archive contains an unsafe path: %1").arg(entryPath);
       archive_write_free(writer);

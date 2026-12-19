@@ -48,14 +48,8 @@
         <file alias="filetypes/tar.png">resources/filetypes/tar.png</file>
         <file alias="filetypes/tgz.ico">resources/filetypes/tgz.ico</file>
         <file alias="filetypes/tgz.png">resources/filetypes/tgz.png</file>
-        <file alias="filetypes/tbz2.ico">resources/filetypes/tbz2.ico</file>
-        <file alias="filetypes/tbz2.png">resources/filetypes/tbz2.png</file>
-        <file alias="filetypes/txz.ico">resources/filetypes/txz.ico</file>
-        <file alias="filetypes/txz.png">resources/filetypes/txz.png</file>
         <file alias="filetypes/gz.ico">resources/filetypes/gz.ico</file>
         <file alias="filetypes/gz.png">resources/filetypes/gz.png</file>
-        <file alias="filetypes/bz2.ico">resources/filetypes/bz2.ico</file>
-        <file alias="filetypes/bz2.png">resources/filetypes/bz2.png</file>
         <file alias="filetypes/iso.ico">resources/filetypes/iso.ico</file>
         <file alias="filetypes/iso.png">resources/filetypes/iso.png</file>
         <file alias="filetypes/cab.ico">resources/filetypes/cab.ico</file>

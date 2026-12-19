@@ -51,8 +51,8 @@ def generate_macos_icons():
 
     # 2. Filetype icons
     filetypes = [
-        "7z", "ar", "bz2", "cab", "cpio", "gz", "img",
-        "iso", "rar", "tar", "tbz2", "tgz", "txz", "zip"
+        "7z", "ar", "cab", "cpio", "gz", "img",
+        "iso", "rar", "tar", "tgz", "zip"
     ]
     for ft in filetypes:
         src = os.path.join(FILETYPES_DIR, f"{ft}.png")
@@ -80,11 +80,6 @@ def generate_linux_icons():
         "application-x-tarz.png": "tgz.png",
         "application-x-gzip.png": "gz.png",
         "application-gzip.png": "gz.png",
-        "application-x-bzip2.png": "bz2.png",
-        "application-x-bzip.png": "bz2.png",
-        "application-x-bzip-compressed-tar.png": "tbz2.png",
-        "application-x-xz.png": "txz.png",
-        "application-x-xz-compressed-tar.png": "txz.png",
         "application-x-iso9660-image.png": "iso.png",
         "application-x-cd-image.png": "iso.png",
         "application-x-raw-disk-image.png": "img.png",

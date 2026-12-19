@@ -161,11 +161,11 @@ Function PageFileAssociationsShow
   Pop $CheckboxRar
   ${NSD_SetState} $CheckboxRar $StateRar
 
-  ${NSD_CreateCheckbox} 150u 40u 140u 12u "TAR & compressed (.tar, .tgz, .tbz2, .txz)"
+  ${NSD_CreateCheckbox} 150u 40u 140u 12u "TAR & compressed (.tar, .tgz)"
   Pop $CheckboxTar
   ${NSD_SetState} $CheckboxTar $StateTar
 
-  ${NSD_CreateCheckbox} 15u 56u 130u 12u "GZip & BZip2 (.gz, .bz2)"
+  ${NSD_CreateCheckbox} 15u 56u 130u 12u "GZip files (.gz)"
   Pop $CheckboxGz
   ${NSD_SetState} $CheckboxGz $StateGz
 
@@ -303,13 +303,10 @@ Section "MainSection" SEC01
   ${If} $StateTar == ${BST_CHECKED}
     !insertmacro RegisterExt "tar" "MatterPackr.tar" "TAR Archive" "tar.ico"
     !insertmacro RegisterExt "tgz" "MatterPackr.tgz" "GZ Compressed TAR Archive" "tgz.ico"
-    !insertmacro RegisterExt "tbz2" "MatterPackr.tbz2" "BZip2 Compressed TAR Archive" "tbz2.ico"
-    !insertmacro RegisterExt "txz" "MatterPackr.txz" "XZ Compressed TAR Archive" "txz.ico"
   ${EndIf}
 
   ${If} $StateGz == ${BST_CHECKED}
     !insertmacro RegisterExt "gz" "MatterPackr.gz" "GZip File" "gz.ico"
-    !insertmacro RegisterExt "bz2" "MatterPackr.bz2" "BZip2 File" "bz2.ico"
   ${EndIf}
 
   ${If} $StateIso == ${BST_CHECKED}

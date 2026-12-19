@@ -83,8 +83,11 @@ bool isRemovedDeveloperArchive(const QString &path) {
   return lower.endsWith(QStringLiteral(".tar.bz2"))
       || lower.endsWith(QStringLiteral(".tbz2"))
       || lower.endsWith(QStringLiteral(".tbz"))
+      || lower.endsWith(QStringLiteral(".bz2"))
+      || lower.endsWith(QStringLiteral(".bzip2"))
       || lower.endsWith(QStringLiteral(".tar.xz"))
-      || lower.endsWith(QStringLiteral(".txz"));
+      || lower.endsWith(QStringLiteral(".txz"))
+      || lower.endsWith(QStringLiteral(".xz"));
 }
 
 QString archiveEntryPath(const ArchiveItem &item) {
@@ -1153,7 +1156,6 @@ QIcon MainWindow::getArchiveTypeIcon(const QString &filePath) const {
   else if (ext == "tar") result = getCustomIcon("tar");
   else if (ext == "tgz") result = getCustomIcon("tgz");
   else if (ext == "gz" || ext == "gzip") result = getCustomIcon("gz");
-  else if (ext == "bz2" || ext == "bzip2") result = getCustomIcon("bz2");
   else if (ext == "iso") result = getCustomIcon("iso");
   else if (ext == "img" || ext == "bin") result = getCustomIcon("img");
   else if (ext == "cab") result = getCustomIcon("cab");
@@ -1289,7 +1291,7 @@ void MainWindow::openArchiveFile(const QString &filename) {
   if (isRemovedDeveloperArchive(archivePath)) {
     QMessageBox::information(
         this, tr("Archive Format Not Supported"),
-        tr("BZip2 and XZ-compressed TAR archives are not supported by MatterPackr."));
+        tr("BZip2 and XZ archives are not supported by MatterPackr."));
     return;
   }
 
