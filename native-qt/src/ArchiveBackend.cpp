@@ -83,6 +83,72 @@ QString entryType(const QString &filename, bool directory) {
   return dot > 0 ? filename.mid(dot + 1).toUpper() : QObject::tr("File");
 }
 
+#ifdef MATTERPACKR_HAS_LIBARCHIVE
+int openArchiveForRead(archive *reader, const QString &archivePath, size_t blockSize) {
+#ifdef Q_OS_WIN
+  const std::wstring wpath = QDir::toNativeSeparators(archivePath).toStdWString();
+  return archive_read_open_filename_w(reader, wpath.c_str(), blockSize);
+#else
+  const QByteArray encodedPath = QFile::encodeName(archivePath);
+  return archive_read_open_filename(reader, encodedPath.constData(), blockSize);
+#endif
+}
+
+int openArchiveForWrite(archive *writer, const QString &outputPath) {
+#ifdef Q_OS_WIN
+  const std::wstring wpath = QDir::toNativeSeparators(outputPath).toStdWString();
+  return archive_write_open_filename_w(writer, wpath.c_str());
+#else
+  const QByteArray encodedPath = QFile::encodeName(outputPath);
+  return archive_write_open_filename(writer, encodedPath.constData());
+#endif
+}
+
+QString readEntryPathname(archive_entry *entry) {
+#ifdef Q_OS_WIN
+  if (const wchar_t *wpath = archive_entry_pathname_w(entry); wpath && *wpath) {
+    return QString::fromWCharArray(wpath);
+  }
+  if (const char *u8path = archive_entry_pathname_utf8(entry); u8path && *u8path) {
+    return QString::fromUtf8(u8path);
+  }
+  if (const char *cpath = archive_entry_pathname(entry); cpath && *cpath) {
+    return QString::fromLocal8Bit(cpath);
+  }
+#else
+  if (const char *u8path = archive_entry_pathname_utf8(entry); u8path && *u8path) {
+    return QString::fromUtf8(u8path);
+  }
+  if (const wchar_t *wpath = archive_entry_pathname_w(entry); wpath && *wpath) {
+    return QString::fromWCharArray(wpath);
+  }
+  if (const char *cpath = archive_entry_pathname(entry); cpath && *cpath) {
+    return QString::fromUtf8(cpath);
+  }
+#endif
+  return QString();
+}
+
+void setDiskEntryPathname(archive_entry *entry, const QString &targetPath) {
+#ifdef Q_OS_WIN
+  const std::wstring wtarget = QDir::toNativeSeparators(targetPath).toStdWString();
+  archive_entry_copy_pathname_w(entry, wtarget.c_str());
+#else
+  const QByteArray encodedTarget = QFile::encodeName(targetPath);
+  archive_entry_set_pathname(entry, encodedTarget.constData());
+#endif
+}
+
+void setArchiveEntryPathname(archive_entry *entry, const QString &relativePath) {
+#ifdef Q_OS_WIN
+  const std::wstring wpath = relativePath.toStdWString();
+  archive_entry_copy_pathname_w(entry, wpath.c_str());
+#else
+  archive_entry_set_pathname_utf8(entry, relativePath.toUtf8().constData());
+#endif
+}
+#endif
+
 }
 
 namespace ArchiveBackend {
@@ -213,8 +279,7 @@ bool listEntries(const QString &archivePath, QVector<ArchiveItem> *items,
   if (!password.isEmpty()) {
     archive_read_add_passphrase(reader, password.toUtf8().constData());
   }
-  const QByteArray encodedPath = QFile::encodeName(archivePath);
-  if (archive_read_open_filename(reader, encodedPath.constData(), 131072) != ARCHIVE_OK) {
+  if (openArchiveForRead(reader, archivePath, 131072) != ARCHIVE_OK) {
     if (errorMessage) {
       *errorMessage = QString::fromUtf8(archive_error_string(reader));
       if (errorMessage->isEmpty())
@@ -233,8 +298,9 @@ bool listEntries(const QString &archivePath, QVector<ArchiveItem> *items,
   archive_entry *entry = nullptr;
   int id = 0;
   int status = ARCHIVE_OK;
-  while ((status = archive_read_next_header(reader, &entry)) == ARCHIVE_OK) {
-    const QString entryPath = QString::fromUtf8(archive_entry_pathname(entry));
+  while ((status = archive_read_next_header(reader, &entry)) == ARCHIVE_OK
+         || status == ARCHIVE_WARN) {
+    const QString entryPath = readEntryPathname(entry);
     bool isRootEntry = false;
     const QString cleanPath = normalizeEntryPath(entryPath, &isRootEntry);
     if (isRootEntry) {
@@ -276,7 +342,8 @@ bool listEntries(const QString &archivePath, QVector<ArchiveItem> *items,
 
     result.append(item);
 
-    if (archive_read_data_skip(reader) != ARCHIVE_OK) {
+    const int skipStatus = archive_read_data_skip(reader);
+    if (skipStatus != ARCHIVE_OK && skipStatus != ARCHIVE_WARN) {
       if (errorMessage)
         *errorMessage = QString::fromUtf8(archive_error_string(reader));
       const QString errStr = errorMessage ? errorMessage->toLower() : QString();
@@ -350,8 +417,7 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
   archive_write_disk_set_options(writer, ARCHIVE_EXTRACT_TIME
                                            | ARCHIVE_EXTRACT_PERM
                                            | ARCHIVE_EXTRACT_SECURE_SYMLINKS);
-  const QByteArray encodedPath = QFile::encodeName(archivePath);
-  if (archive_read_open_filename(reader, encodedPath.constData(), 131072) != ARCHIVE_OK) {
+  if (openArchiveForRead(reader, archivePath, 131072) != ARCHIVE_OK) {
     if (errorMessage)
       *errorMessage = QString::fromUtf8(archive_error_string(reader));
     archive_write_free(writer);
@@ -367,7 +433,7 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
   int status = ARCHIVE_OK;
   while (true) {
     status = archive_read_next_header(reader, &entry);
-    if (status != ARCHIVE_OK)
+    if (status != ARCHIVE_OK && status != ARCHIVE_WARN)
       break;
 
     if (cancel && cancel->load()) {
@@ -378,7 +444,7 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
       return false;
     }
 
-    const QString entryPath = QString::fromUtf8(archive_entry_pathname(entry));
+    const QString entryPath = readEntryPathname(entry);
     bool isRootEntry = false;
     const QString cleanPath = normalizeEntryPath(entryPath, &isRootEntry);
     if (isRootEntry) {
@@ -403,7 +469,8 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
     }
 
     if (!selectedForExtraction) {
-      if (archive_read_data_skip(reader) != ARCHIVE_OK) {
+      const int skipStatus = archive_read_data_skip(reader);
+      if (skipStatus != ARCHIVE_OK && skipStatus != ARCHIVE_WARN) {
         if (errorMessage)
           *errorMessage = QString::fromUtf8(archive_error_string(reader));
         archive_write_free(writer);
@@ -422,9 +489,9 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
       createdDirs.insert(targetDir);
     }
 
-    const QByteArray encodedTarget = QFile::encodeName(targetPath);
-    archive_entry_set_pathname(entry, encodedTarget.constData());
-    if (archive_write_header(writer, entry) != ARCHIVE_OK) {
+    setDiskEntryPathname(entry, targetPath);
+    const int headerStatus = archive_write_header(writer, entry);
+    if (headerStatus != ARCHIVE_OK && headerStatus != ARCHIVE_WARN) {
       if (errorMessage)
         *errorMessage = QString::fromUtf8(archive_error_string(writer));
       archive_write_free(writer);
@@ -437,7 +504,7 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
     la_int64_t offset = 0;
     while (true) {
       status = archive_read_data_block(reader, &buffer, &size, &offset);
-      if (status != ARCHIVE_OK)
+      if (status != ARCHIVE_OK && status != ARCHIVE_WARN)
         break;
 
       if (cancel && cancel->load()) {
@@ -448,7 +515,7 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
         return false;
       }
 
-      if (archive_write_data_block(writer, buffer, size, offset) < 0) {
+      if (archive_write_data_block(writer, buffer, size, offset) < ARCHIVE_WARN) {
         if (errorMessage)
           *errorMessage = QString::fromUtf8(archive_error_string(writer));
         archive_write_free(writer);
@@ -457,7 +524,7 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
       }
     }
 
-    if (status != ARCHIVE_EOF && status != ARCHIVE_OK) {
+    if (status != ARCHIVE_EOF && status != ARCHIVE_OK && status != ARCHIVE_WARN) {
       if (errorMessage)
         *errorMessage = QString::fromUtf8(archive_error_string(reader));
       archive_write_free(writer);
@@ -525,6 +592,9 @@ bool writeDirectoryArchive(const QString &outputPath, const QString &formatPath,
     archive_write_free(writer);
     return false;
   }
+  if (!lower.endsWith(QStringLiteral(".7z"))) {
+    archive_write_set_options(writer, "hdrcharset=UTF-8");
+  }
   if (!options.password.isEmpty() && lower.endsWith(QStringLiteral(".zip"))) {
     if (archive_write_set_options(writer, "encryption=aes256") != ARCHIVE_OK
         || archive_write_set_passphrase(
@@ -545,8 +615,7 @@ bool writeDirectoryArchive(const QString &outputPath, const QString &formatPath,
     }
   }
 
-  const QByteArray encodedOutputPath = QFile::encodeName(outputPath);
-  if (archive_write_open_filename(writer, encodedOutputPath.constData()) != ARCHIVE_OK) {
+  if (openArchiveForWrite(writer, outputPath) != ARCHIVE_OK) {
     if (errorMessage)
       *errorMessage = QString::fromUtf8(archive_error_string(writer));
     archive_write_free(writer);
@@ -570,7 +639,7 @@ bool writeDirectoryArchive(const QString &outputPath, const QString &formatPath,
 
     QFileInfo info(sourcePath);
     archive_entry *entry = archive_entry_new();
-    archive_entry_set_pathname(entry, relativePath.toUtf8().constData());
+    setArchiveEntryPathname(entry, relativePath);
     archive_entry_set_filetype(entry, info.isDir() ? AE_IFDIR : AE_IFREG);
     archive_entry_set_perm(entry, info.isDir() ? 0755 : 0644);
     archive_entry_set_mtime(entry, info.lastModified().toSecsSinceEpoch(), 0);

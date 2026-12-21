@@ -9,9 +9,9 @@
 
 namespace {
 
-bool fail(const QString &message) {
+int fail(const QString &message) {
   QTextStream(stderr) << message << Qt::endl;
-  return false;
+  return 1;
 }
 
 }
@@ -162,6 +162,45 @@ int main(int argc, char **argv) {
           externalArchivePath, {addedFilePath}, &errorMessage))
     return fail(QStringLiteral("Same-directory replacement failed: %1")
                    .arg(errorMessage));
+
+  // Verify Unicode / foreign-language archive paths and inner entry filenames
+  const QString unicodeDir = workspace.filePath(QStringLiteral("日本語_中文_Кириллица"));
+  const QString unicodeSubDir = QDir(unicodeDir).filePath(QStringLiteral("フォルダ_café"));
+  if (!QDir().mkpath(unicodeSubDir))
+    return fail(QStringLiteral("Could not create Unicode test directory."));
+  const QString unicodeInnerName = QStringLiteral("ドキュメント_тест_한국어.txt");
+  QFile unicodeFile(QDir(unicodeSubDir).filePath(unicodeInnerName));
+  if (!unicodeFile.open(QIODevice::WriteOnly)
+      || unicodeFile.write("unicode-payload\n") < 0)
+    return fail(QStringLiteral("Could not write Unicode test file."));
+  unicodeFile.close();
+
+  const QString unicodeZipPath =
+      QDir(unicodeDir).filePath(QStringLiteral("アーカイブ_测试_архив.zip"));
+  if (!ArchiveBackend::createZip(unicodeZipPath, {unicodeSubDir}, {}, &errorMessage))
+    return fail(QStringLiteral("Unicode ZIP creation failed: %1").arg(errorMessage));
+
+  QVector<ArchiveItem> unicodeItems;
+  if (!ArchiveBackend::listEntries(unicodeZipPath, &unicodeItems, &errorMessage))
+    return fail(QStringLiteral("Unicode ZIP listEntries failed: %1").arg(errorMessage));
+  bool foundUnicodeInner = false;
+  for (const ArchiveItem &item : unicodeItems) {
+    if (item.filename == unicodeInnerName)
+      foundUnicodeInner = true;
+  }
+  if (!foundUnicodeInner)
+    return fail(QStringLiteral("Unicode inner filename was not preserved during listEntries."));
+
+  QTemporaryDir unicodeExtractDir;
+  if (!unicodeExtractDir.isValid())
+    return fail(QStringLiteral("Could not create Unicode extraction directory."));
+  const QString unicodeDest =
+      QDir(unicodeExtractDir.path()).filePath(QStringLiteral("展開先_输出"));
+  if (!ArchiveBackend::extractEntries(unicodeZipPath, unicodeDest, {}, &errorMessage))
+    return fail(QStringLiteral("Unicode ZIP extraction failed: %1").arg(errorMessage));
+  if (!QFile::exists(QDir(unicodeDest).filePath(
+          QStringLiteral("フォルダ_café/") + unicodeInnerName)))
+    return fail(QStringLiteral("Unicode extracted file not found at expected path."));
 
   return 0;
 }

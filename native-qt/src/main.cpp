@@ -3,9 +3,19 @@
 #include <QIcon>
 #include <QFile>
 #include <QFileInfo>
+#include <clocale>
 #include "MainWindow.h"
 
 int main(int argc, char *argv[]) {
+    // Enable UTF-8 character classification/conversion for libarchive while
+    // keeping LC_NUMERIC in the C locale.
+#ifdef Q_OS_WIN
+    if (!std::setlocale(LC_CTYPE, ".UTF-8")) {
+        std::setlocale(LC_CTYPE, "");
+    }
+#else
+    std::setlocale(LC_CTYPE, "");
+#endif
     // Enable High DPI scaling
     QApplication::setHighDpiScaleFactorRoundingPolicy(
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough
@@ -13,7 +23,7 @@ int main(int argc, char *argv[]) {
 
     QApplication app(argc, argv);
     app.setApplicationName("MatterPackr");
-    app.setApplicationVersion("3.2.1");
+    app.setApplicationVersion("3.2.2");
     app.setOrganizationName("MatterPackr Core Engineering");
 
     // Set application icon from embedded Qt resources
