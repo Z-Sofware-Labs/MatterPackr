@@ -41,13 +41,11 @@
 #include <QKeyEvent>
 #include <QFileOpenEvent>
 #include <QProcess>
-#include <QtConcurrent>
-#include <QFutureWatcher>
+#include <QTimer>
 #include <QThreadPool>
 #include <QDir>
 #include <QTemporaryFile>
 #include <QTemporaryDir>
-#include <QRegularExpression>
 #include <QProgressDialog>
 #include <QClipboard>
 #include <QEventLoop>
@@ -67,9 +65,9 @@ namespace {
 
 bool isSafeArchiveEntryPath(const QString &entryPath) {
   const QString normalized = QDir::cleanPath(entryPath).replace('\\', '/');
-  if (normalized.isEmpty() || normalized == "." || normalized.startsWith('/')
-      || normalized.contains(QRegularExpression(QStringLiteral("^[A-Za-z]:/")))
-      || normalized.startsWith("//")) {
+  if (normalized.isEmpty() || normalized == QLatin1String(".") || normalized.startsWith(QLatin1Char('/'))
+      || (normalized.size() >= 2 && normalized.at(0).isLetter() && normalized.at(1) == QLatin1Char(':'))
+      || normalized.startsWith(QLatin1String("//"))) {
     return false;
   }
 
@@ -396,7 +394,7 @@ bool verifyArchiveContents(const QString &archivePath, QString *errorMessage,
 }
 
 MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent), m_engine(new CompressionEngine(this)) {
+    : QMainWindow(parent) {
   resize(1024, 640);
   setAcceptDrops(true);
   updateWindowTitle();
@@ -572,7 +570,22 @@ void MainWindow::createCentralGrid() {
   m_filterEdit->setPlaceholderText(tr("Filter files by name, path, or extension... (Esc to close)"));
   m_filterEdit->setClearButtonEnabled(true);
   m_filterEdit->installEventFilter(this);
-  connect(m_filterEdit, &QLineEdit::textChanged, this, &MainWindow::onFilterTextChanged);
+  m_filterDebounceTimer = new QTimer(this);
+  m_filterDebounceTimer->setSingleShot(true);
+  m_filterDebounceTimer->setInterval(130);
+  connect(m_filterDebounceTimer, &QTimer::timeout, this, [this]() {
+    if (m_filterEdit) {
+      onFilterTextChanged(m_filterEdit->text());
+    }
+  });
+  connect(m_filterEdit, &QLineEdit::textChanged, this, [this](const QString &text) {
+    if (text.isEmpty()) {
+      m_filterDebounceTimer->stop();
+      onFilterTextChanged(QString());
+    } else {
+      m_filterDebounceTimer->start();
+    }
+  });
   filterLayout->addWidget(m_filterEdit, 1);
 
   m_lblFilterMatches = new QLabel(m_filterBar);
@@ -632,19 +645,18 @@ void MainWindow::createCentralGrid() {
     header->restoreState(colSettings.value("columnState").toByteArray());
   }
 
-  // Persist column size and position changes in real-time
-  connect(header, &QHeaderView::sectionResized, this, [this](int, int, int) {
+  // Debounce column layout saves instead of writing to the Registry on every mouse-drag pixel
+  auto *colSaveTimer = new QTimer(this);
+  colSaveTimer->setSingleShot(true);
+  colSaveTimer->setInterval(300);
+  connect(colSaveTimer, &QTimer::timeout, this, [this]() {
     if (m_tableView && m_tableView->horizontalHeader()) {
       QSettings settings("MatterPackr", "MatterPackr");
       settings.setValue("columnState", m_tableView->horizontalHeader()->saveState());
     }
   });
-  connect(header, &QHeaderView::sectionMoved, this, [this](int, int, int) {
-    if (m_tableView && m_tableView->horizontalHeader()) {
-      QSettings settings("MatterPackr", "MatterPackr");
-      settings.setValue("columnState", m_tableView->horizontalHeader()->saveState());
-    }
-  });
+  connect(header, &QHeaderView::sectionResized, colSaveTimer, qOverload<>(&QTimer::start));
+  connect(header, &QHeaderView::sectionMoved, colSaveTimer, qOverload<>(&QTimer::start));
 
   connect(m_tableView->selectionModel(), &QItemSelectionModel::selectionChanged,
           this, &MainWindow::onSelectionChanged);
@@ -2104,7 +2116,7 @@ void MainWindow::onDeleteFiles() {
     return;
   }
 
-  QSet<QString> idsToRemove;
+  QSet<quint32> idsToRemove;
   QStringList entryPaths;
   for (const auto &idx : selection) {
     int srcRow = m_proxyModel->mapToSource(idx).row();
@@ -2285,7 +2297,7 @@ void MainWindow::onViewFile() {
         p.drawText(QRect(40, 335, 720, 30), Qt::AlignCenter,
                    QString("Extracted from archive • Size: %1 • Modified: %2")
                        .arg(ArchiveModel::formatBytes(item.size))
-                       .arg(item.modified.toString(Qt::ISODate)));
+                       .arg(item.modifiedDateTime().toString(Qt::ISODate)));
         p.end();
 
         const char *imgFormat = (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) ? "JPG" : "PNG";
@@ -2308,7 +2320,7 @@ void MainWindow::onViewFile() {
             "<p>Original Size: %2 | Modified: %3</p></div></body></html>")
             .arg(item.filename)
             .arg(ArchiveModel::formatBytes(item.size))
-            .arg(item.modified.toString(Qt::ISODate));
+            .arg(item.modifiedDateTime().toString(Qt::ISODate));
         file.write(html.toUtf8());
       } else if (lower.endsWith(".md") || lower.endsWith(".txt") || lower.endsWith(".log") ||
                  lower.endsWith(".ini") || lower.endsWith(".cfg") || lower.endsWith(".conf")) {
@@ -2327,7 +2339,7 @@ void MainWindow::onViewFile() {
             .arg(item.packedSize)
             .arg(item.ratio)
             .arg(item.crc32)
-            .arg(item.modified.toString(Qt::ISODate))
+            .arg(item.modifiedDateTime().toString(Qt::ISODate))
             .arg(item.isEncrypted ? "AES-256" : "None");
         file.write(txt.toUtf8());
       } else {

@@ -8,26 +8,23 @@
 #include <QSortFilterProxyModel>
 
 struct ArchiveItem {
-    QString id;
+    quint32 id = 0;
     QString filename;
     QString type;
-    QDateTime modified;
+    qint64 modifiedSecs = 0;
     qint64 size = 0;
     qint64 packedSize = 0;
     int ratio = 0;
     QString crc32;
-    bool isEncrypted = false;
-    QString encryptionMethod = "None"; // "AES-256", "AES-128", "Zip 2.0"
+    QString encryptionMethod; // e.g. "AES-256", "AES-128", "Zip 2.0" (empty when unencrypted)
     QString path;
+    bool isEncrypted = false;
     bool isDirectory = false;
     bool isChecked = false;
 
-    // Fast display-cache (precomputed once to avoid string allocs on paint/scroll)
-    mutable QString formattedModified;
-    mutable QString formattedSize;
-    mutable QString formattedPacked;
-    mutable QString formattedRatio;
-    mutable QString formattedCrc32;
+    QDateTime modifiedDateTime() const {
+        return modifiedSecs > 0 ? QDateTime::fromSecsSinceEpoch(modifiedSecs) : QDateTime();
+    }
 };
 
 class ArchiveModel : public QAbstractTableModel {
@@ -80,8 +77,8 @@ public:
     void setItems(const QVector<ArchiveItem> &items);
     void addItem(const ArchiveItem &item);
     void addItems(const QVector<ArchiveItem> &items);
-    void removeRowById(const QString &id);
-    void removeRowsByIds(const QSet<QString> &ids);
+    void removeRowById(quint32 id);
+    void removeRowsByIds(const QSet<quint32> &ids);
     void clear();
 
     const ArchiveItem& itemAt(int row) const;
@@ -122,8 +119,11 @@ public:
         : QSortFilterProxyModel(parent) {}
 
     void setFilterPattern(const QString &pattern) {
-        m_filterPattern = pattern.trimmed();
-        invalidate();
+        const QString trimmed = pattern.trimmed();
+        if (m_filterPattern == trimmed)
+            return;
+        m_filterPattern = trimmed;
+        invalidateFilter();
     }
 
     QString filterPattern() const { return m_filterPattern; }
@@ -176,7 +176,7 @@ protected:
             return left.ratio < right.ratio;
         }
         if (col == ArchiveModel::ColModified) {
-            return left.modified < right.modified;
+            return left.modifiedSecs < right.modifiedSecs;
         }
 
         // Direct in-place string comparison bypassing QVariant creation in QSortFilterProxyModel

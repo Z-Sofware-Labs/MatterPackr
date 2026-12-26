@@ -38,35 +38,29 @@ QVariant ArchiveModel::data(const QModelIndex &index, int role) const {
             case ColFilename:   return item.filename;
             case ColType:       return item.isDirectory ? tr("Folder") : item.type;
             case ColModified:
-                if (item.formattedModified.isEmpty()) {
-                    item.formattedModified = item.modified.isValid() ? item.modified.toString("yyyy-MM-dd hh:mm AP") : QStringLiteral("-");
-                }
-                return item.formattedModified;
+                return item.modifiedSecs > 0
+                    ? QDateTime::fromSecsSinceEpoch(item.modifiedSecs).toString(QStringLiteral("yyyy-MM-dd hh:mm AP"))
+                    : QStringLiteral("-");
             case ColSize:
-                if (item.formattedSize.isEmpty()) {
-                    item.formattedSize = item.isDirectory ? (item.size > 0 ? formatBytes(item.size) : tr("<DIR>")) : formatBytes(item.size);
-                }
-                return item.formattedSize;
+                return item.isDirectory
+                    ? (item.size > 0 ? formatBytes(item.size) : tr("<DIR>"))
+                    : formatBytes(item.size);
             case ColRatio:
-                if (item.formattedRatio.isEmpty()) {
-                    item.formattedRatio = item.packedSize > 0
-                        ? (QString::number(item.ratio) + "%")
-                        : QStringLiteral("-");
-                }
-                return item.formattedRatio;
+                return item.packedSize > 0
+                    ? (QString::number(item.ratio) + QLatin1Char('%'))
+                    : QStringLiteral("-");
             case ColPacked:
-                if (item.formattedPacked.isEmpty()) {
-                    item.formattedPacked = item.packedSize > 0
-                        ? formatBytes(item.packedSize)
-                        : QStringLiteral("-");
-                }
-                return item.formattedPacked;
+                return item.packedSize > 0
+                    ? formatBytes(item.packedSize)
+                    : QStringLiteral("-");
             case ColCrc32:
-                if (item.formattedCrc32.isEmpty()) {
-                    item.formattedCrc32 = item.isDirectory ? QStringLiteral("-") : item.crc32.toUpper();
-                }
-                return item.formattedCrc32;
-            case ColEncryption: return item.isDirectory ? QStringLiteral("-") : (item.isEncrypted ? item.encryptionMethod : QStringLiteral("-"));
+                return (item.isDirectory || item.crc32.isEmpty())
+                    ? QStringLiteral("-")
+                    : item.crc32.toUpper();
+            case ColEncryption:
+                return (item.isDirectory || !item.isEncrypted || item.encryptionMethod.isEmpty())
+                    ? QStringLiteral("-")
+                    : item.encryptionMethod;
             case ColPath: {
                 static const QString s_dot = QStringLiteral(".");
                 return item.path.isEmpty() ? s_dot : item.path;
@@ -111,18 +105,17 @@ QVariant ArchiveModel::data(const QModelIndex &index, int role) const {
         // High-performance static extension-to-icon cache (avoids repeated file/resource I/O on scroll)
         static QHash<QString, QIcon> s_iconCache;
 
-        // Fast extension extraction without constructing QFileInfo
+        // Fast extension extraction without full-filename lowercasing or QFileInfo allocation
         QString ext;
         const QString &fn = item.filename;
-        const int dotIdx = fn.lastIndexOf('.');
-        if (dotIdx != -1) {
-            ext = fn.mid(dotIdx + 1).toLower();
-        }
-
-        // Check compound archive extensions
-        const QString lowerName = fn.toLower();
-        if (lowerName.endsWith(".tar.gz") || lowerName.endsWith(".tgz")) {
-            ext = "tgz";
+        if (fn.endsWith(QLatin1String(".tar.gz"), Qt::CaseInsensitive)
+            || fn.endsWith(QLatin1String(".tgz"), Qt::CaseInsensitive)) {
+            ext = QStringLiteral("tgz");
+        } else {
+            const int dotIdx = fn.lastIndexOf(QLatin1Char('.'));
+            if (dotIdx != -1) {
+                ext = fn.mid(dotIdx + 1).toLower();
+            }
         }
 
         auto it = s_iconCache.constFind(ext);
@@ -292,9 +285,9 @@ void ArchiveModel::rebuildVisibleItems() {
         // Add [..] parent directory item if not at root
         if (!normCurrent.isEmpty()) {
             ArchiveItem upItem;
-            upItem.id = "__UP_ONE_LEVEL__";
-            upItem.filename = "..";
-            upItem.type = "Folder";
+            upItem.id = 0;
+            upItem.filename = QStringLiteral("..");
+            upItem.type = QStringLiteral("Folder");
             upItem.isDirectory = true;
             upItem.path = parentPath(normCurrent);
             m_items.append(upItem);
@@ -304,7 +297,7 @@ void ArchiveModel::rebuildVisibleItems() {
         struct FolderStats {
             qint64 size = 0;
             qint64 packed = 0;
-            QDateTime latestMod;
+            qint64 latestModSecs = 0;
         };
 
         QHash<QString, FolderStats> folderStatsMap;
@@ -322,8 +315,8 @@ void ArchiveModel::rebuildVisibleItems() {
                 if (item.isDirectory) {
                     QString firstPart = itemPath.isEmpty() ? item.filename : (itemPath.contains('/') ? itemPath.left(itemPath.indexOf('/')) : itemPath);
                     auto &stats = folderStatsMap[firstPart];
-                    if (!stats.latestMod.isValid() || item.modified > stats.latestMod) {
-                        stats.latestMod = item.modified;
+                    if (item.modifiedSecs > stats.latestModSecs) {
+                        stats.latestModSecs = item.modifiedSecs;
                     }
                 } else if (itemPath.isEmpty()) {
                     immediateFiles.append(item);
@@ -333,24 +326,24 @@ void ArchiveModel::rebuildVisibleItems() {
                     auto &stats = folderStatsMap[firstPart];
                     stats.size += item.size;
                     stats.packed += item.packedSize;
-                    if (!stats.latestMod.isValid() || item.modified > stats.latestMod) {
-                        stats.latestMod = item.modified;
+                    if (item.modifiedSecs > stats.latestModSecs) {
+                        stats.latestModSecs = item.modifiedSecs;
                     }
                 }
             } else {
                 if (item.isDirectory) {
                     if (itemPath == normCurrent) {
                         auto &stats = folderStatsMap[item.filename];
-                        if (!stats.latestMod.isValid() || item.modified > stats.latestMod) {
-                            stats.latestMod = item.modified;
+                        if (item.modifiedSecs > stats.latestModSecs) {
+                            stats.latestModSecs = item.modifiedSecs;
                         }
                     } else if (itemPath.startsWith(normCurrent) && itemPath.length() > normCurrentLen && itemPath.at(normCurrentLen) == '/') {
                         const int startIdx = normCurrentLen + 1;
                         int slashIdx = itemPath.indexOf('/', startIdx);
                         QString firstPart = (slashIdx == -1) ? itemPath.mid(startIdx) : itemPath.mid(startIdx, slashIdx - startIdx);
                         auto &stats = folderStatsMap[firstPart];
-                        if (!stats.latestMod.isValid() || item.modified > stats.latestMod) {
-                            stats.latestMod = item.modified;
+                        if (item.modifiedSecs > stats.latestModSecs) {
+                            stats.latestModSecs = item.modifiedSecs;
                         }
                     }
                 } else if (itemPath == normCurrent) {
@@ -362,8 +355,8 @@ void ArchiveModel::rebuildVisibleItems() {
                     auto &stats = folderStatsMap[firstPart];
                     stats.size += item.size;
                     stats.packed += item.packedSize;
-                    if (!stats.latestMod.isValid() || item.modified > stats.latestMod) {
-                        stats.latestMod = item.modified;
+                    if (item.modifiedSecs > stats.latestModSecs) {
+                        stats.latestModSecs = item.modifiedSecs;
                     }
                 }
             }
@@ -378,15 +371,15 @@ void ArchiveModel::rebuildVisibleItems() {
         for (const QString &dirName : sortedDirs) {
             const auto &stats = folderStatsMap.value(dirName);
             ArchiveItem dirItem;
-            dirItem.id = QString("dir_%1_%2").arg(normCurrent, dirName);
+            dirItem.id = 0;
             dirItem.filename = dirName;
-            dirItem.type = "Folder";
+            dirItem.type = QStringLiteral("Folder");
             dirItem.isDirectory = true;
             dirItem.path = normCurrent;
             dirItem.size = stats.size;
             dirItem.packedSize = stats.packed;
             dirItem.ratio = stats.size > 0 ? static_cast<int>((1.0 - static_cast<double>(stats.packed) / stats.size) * 100.0) : 0;
-            dirItem.modified = stats.latestMod.isValid() ? stats.latestMod : QDateTime::currentDateTime();
+            dirItem.modifiedSecs = stats.latestModSecs;
 
             m_items.append(dirItem);
         }
@@ -463,7 +456,7 @@ void ArchiveModel::addItems(const QVector<ArchiveItem> &items) {
     rebuildVisibleItems();
 }
 
-void ArchiveModel::removeRowById(const QString &id) {
+void ArchiveModel::removeRowById(quint32 id) {
     for (int i = 0; i < m_allItems.size(); ++i) {
         if (m_allItems[i].id == id) {
             m_allItems.removeAt(i);
@@ -473,7 +466,7 @@ void ArchiveModel::removeRowById(const QString &id) {
     }
 }
 
-void ArchiveModel::removeRowsByIds(const QSet<QString> &ids) {
+void ArchiveModel::removeRowsByIds(const QSet<quint32> &ids) {
     for (int i = m_allItems.size() - 1; i >= 0; --i) {
         if (ids.contains(m_allItems[i].id)) {
             m_allItems.removeAt(i);

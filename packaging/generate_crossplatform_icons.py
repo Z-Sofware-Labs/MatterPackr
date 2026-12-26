@@ -9,7 +9,7 @@ from PIL import Image
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
-FILETYPES_DIR = os.path.join(PROJECT_ROOT, "native-qt", "resources", "filetypes")
+FILETYPES_DIR = os.path.join(PROJECT_ROOT, "src", "assets", "filetypes")
 APP_PNG = os.path.join(PROJECT_ROOT, "native-qt", "resources", "app.png")
 MACOS_OUT_DIR = os.path.join(PROJECT_ROOT, "native-qt", "resources", "macos")
 LINUX_MIME_DIR = os.path.join(SCRIPT_DIR, "linux", "icons", "hicolor", "256x256", "mimetypes")

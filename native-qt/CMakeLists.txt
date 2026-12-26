@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(MatterPackr VERSION 3.2.2 LANGUAGES C CXX)
+project(MatterPackr VERSION 3.2.3 LANGUAGES C CXX)
 
 include(CTest)
 
@@ -7,9 +7,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(MSVC)
-    add_compile_options(/utf-8 /O2 /Oi /Ot /MP)
+    add_compile_options(/utf-8 /O2 /Oi /Ot /MP /Gy)
 else()
-    add_compile_options(-O3 -fno-math-errno -fomit-frame-pointer)
+    add_compile_options(-O3 -fno-math-errno -fomit-frame-pointer -ffunction-sections -fdata-sections)
 endif()
 
 set(CMAKE_AUTOMOC ON)
@@ -20,7 +20,6 @@ find_package(Qt6 6.2 REQUIRED COMPONENTS
     Core
     Gui
     Widgets
-    Concurrent
     Network
     Svg
 )
@@ -178,7 +177,6 @@ set(SOURCES
     src/SevenZipBackend.cpp
     src/ArchiveTableView.cpp
     src/ArchiveModel.cpp
-    src/CompressionEngine.cpp
     src/OptionsDialog.cpp
     src/AboutDialog.cpp
     src/UpdateManager.cpp
@@ -198,7 +196,6 @@ set(HEADERS
     src/ArchiveBackend.h
     src/ArchiveTableView.h
     src/ArchiveModel.h
-    src/CompressionEngine.h
     src/OptionsDialog.h
     src/AboutDialog.h
     src/UpdateManager.h
@@ -217,7 +214,6 @@ target_link_libraries(MatterPackr PRIVATE
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
-    Qt6::Concurrent
     Qt6::Network
     Qt6::Svg
 )
@@ -348,8 +344,11 @@ if(WIN32)
     )
     if(MSVC)
         target_link_options(MatterPackr PRIVATE "$<$<CONFIG:Release>:/OPT:REF;/OPT:ICF>")
+    else()
+        target_link_options(MatterPackr PRIVATE "$<$<CONFIG:Release>:-Wl,--gc-sections,-s>")
     endif()
 elseif(APPLE)
+    target_link_options(MatterPackr PRIVATE "$<$<CONFIG:Release>:-Wl,-dead_strip>")
     file(GLOB MACOS_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/resources/macos/*.icns")
     if(MACOS_RESOURCES)
         set_source_files_properties(${MACOS_RESOURCES} PROPERTIES
@@ -367,6 +366,8 @@ elseif(APPLE)
     target_link_libraries(MatterPackr PRIVATE "-framework CoreServices")
     # macOS 14+ / Xcode 15+ deprecated AGL.framework; create a dummy target/link flag to satisfy legacy Qt6.6 CMake files
     target_link_options(MatterPackr PRIVATE "-Wl,-needed_framework,OpenGL")
+else()
+    target_link_options(MatterPackr PRIVATE "$<$<CONFIG:Release>:-Wl,--gc-sections,-s>")
 endif()
 
 # Interprocedural Optimization (LTO)

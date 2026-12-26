@@ -8,7 +8,6 @@
 #include <QTemporaryFile>
 #include <QThread>
 #include <QSet>
-#include <QRegularExpression>
 #include <QDateTime>
 
 #ifdef Q_OS_WIN
@@ -63,14 +62,14 @@ QString normalizeEntryPath(const QString &entryPath, bool *isRootEntry = nullptr
 
 bool isSafeEntryPath(const QString &entryPath) {
   const QString normalized = QDir::cleanPath(entryPath).replace('\\', '/');
-  if (normalized.isEmpty() || normalized == "." || normalized.startsWith('/')
-      || normalized.contains(QRegularExpression(QStringLiteral("^[A-Za-z]:")))
-      || normalized.startsWith("//")) {
+  if (normalized.isEmpty() || normalized == QLatin1String(".") || normalized.startsWith(QLatin1Char('/'))
+      || (normalized.size() >= 2 && normalized.at(0).isLetter() && normalized.at(1) == QLatin1Char(':'))
+      || normalized.startsWith(QLatin1String("//"))) {
     return false;
   }
-  const QStringList parts = normalized.split('/', Qt::SkipEmptyParts);
+  const QStringList parts = normalized.split(QLatin1Char('/'), Qt::SkipEmptyParts);
   for (const QString &part : parts) {
-    if (part == QStringLiteral(".."))
+    if (part == QLatin1String(".."))
       return false;
   }
   return true;
@@ -226,33 +225,20 @@ bool isArchiveCreatedByApp(const QString &archivePath) {
 }
 
 bool archiveRequiresPasswordBeforeOpen(const QString &archivePath) {
-  // If created by MatterPackr with encryption marker:
+  // Fast tail-marker check only (no synchronous archive scan on the UI thread;
+  // encrypted 7Z headers are detected asynchronously on the worker thread).
   QFile file(archivePath);
   if (file.open(QIODevice::ReadOnly)) {
-    qint64 size = file.size();
+    const qint64 size = file.size();
     if (size >= 22) {
-      qint64 searchStart = qMax<qint64>(0, size - 1024);
+      const qint64 searchStart = qMax<qint64>(0, size - 1024);
       file.seek(searchStart);
-      QByteArray tail = file.read(1024);
+      const QByteArray tail = file.read(1024);
       if (tail.contains("MatterPackr:Encrypted")) {
         return true;
       }
     }
   }
-
-  // If it's a 7Z archive, check if headers are encrypted:
-  const QString lower = archivePath.toLower();
-  if (lower.endsWith(QStringLiteral(".7z"))) {
-    bool needsPw = false;
-    bool hasEnc = false;
-    QVector<ArchiveItem> items;
-    QString err;
-    if (!listEntries(archivePath, &items, &err, QString(), &needsPw, &hasEnc)) {
-      if (needsPw || err.toLower().contains("passphrase") || err.toLower().contains("encrypted"))
-        return true;
-    }
-  }
-
   return false;
 }
 
@@ -295,8 +281,9 @@ bool listEntries(const QString &archivePath, QVector<ArchiveItem> *items,
   }
 
   QVector<ArchiveItem> result;
+  result.reserve(256);
   archive_entry *entry = nullptr;
-  int id = 0;
+  quint32 id = 0;
   int status = ARCHIVE_OK;
   while ((status = archive_read_next_header(reader, &entry)) == ARCHIVE_OK
          || status == ARCHIVE_WARN) {
@@ -321,7 +308,7 @@ bool listEntries(const QString &archivePath, QVector<ArchiveItem> *items,
     const QString directoryPath = separator >= 0 ? cleanPath.left(separator) : QString();
 
     ArchiveItem item;
-    item.id = QStringLiteral("entry-%1").arg(++id);
+    item.id = ++id;
     item.filename = filename;
     item.path = directoryPath;
     item.type = entryType(filename, directory);
@@ -329,9 +316,7 @@ bool listEntries(const QString &archivePath, QVector<ArchiveItem> *items,
     item.size = static_cast<qint64>(archive_entry_size(entry));
     item.packedSize = 0;
     item.ratio = 0;
-    item.crc32 = QStringLiteral("-");
-    item.modified = QDateTime::fromSecsSinceEpoch(
-        static_cast<qint64>(archive_entry_mtime(entry)));
+    item.modifiedSecs = static_cast<qint64>(archive_entry_mtime(entry));
 
     if (archive_entry_is_encrypted(entry)) {
       item.isEncrypted = true;
@@ -460,11 +445,13 @@ bool extractEntries(const QString &archivePath, const QString &destinationPath,
     }
     bool selectedForExtraction = selected.isEmpty() || selected.contains(cleanPath);
     if (!selectedForExtraction) {
-      for (const QString &selectedPath : selected) {
-        if (cleanPath.startsWith(selectedPath + '/')) {
+      int slash = cleanPath.lastIndexOf(QLatin1Char('/'));
+      while (slash > 0) {
+        if (selected.contains(cleanPath.left(slash))) {
           selectedForExtraction = true;
           break;
         }
+        slash = cleanPath.lastIndexOf(QLatin1Char('/'), slash - 1);
       }
     }
 
@@ -625,6 +612,7 @@ bool writeDirectoryArchive(const QString &outputPath, const QString &formatPath,
   QDir root(rootPath);
   QDirIterator iterator(rootPath, QDir::AllEntries | QDir::NoDotAndDotDot,
                         QDirIterator::Subdirectories);
+  QByteArray buffer(256 * 1024, Qt::Uninitialized);
   while (iterator.hasNext()) {
     if (cancel && cancel->load()) {
       if (errorMessage)
@@ -661,8 +649,6 @@ bool writeDirectoryArchive(const QString &outputPath, const QString &formatPath,
         archive_write_free(writer);
         return false;
       }
-      QByteArray buffer;
-      buffer.resize(1024 * 1024);
       while (!input.atEnd()) {
         if (cancel && cancel->load()) {
           if (errorMessage)

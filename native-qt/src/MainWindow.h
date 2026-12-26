@@ -20,11 +20,11 @@
 #include <atomic>
 #include "ArchiveModel.h"
 #include "ArchiveTableView.h"
-#include "CompressionEngine.h"
 
 class QMenu;
 class QToolButton;
 class QLineEdit;
+class QTimer;
 class UpdateManager;
 class OptionsDialog;
 class NewArchiveDialog;
@@ -138,6 +138,7 @@ private:
     QWidget *m_tableContainer = nullptr;
     QWidget *m_filterBar = nullptr;
     QLineEdit *m_filterEdit = nullptr;
+    QTimer *m_filterDebounceTimer = nullptr;
     QLabel *m_lblFilterMatches = nullptr;
     QPushButton *m_btnCloseFilter = nullptr;
     QWidget *m_navBar = nullptr;
@@ -183,7 +184,6 @@ private:
     QLabel *m_lblThreads = nullptr;
     QLabel *m_lblBadge = nullptr;
 
-    CompressionEngine *m_engine = nullptr;
     UpdateManager *m_updateManager = nullptr;
     QAction *m_actCheckForUpdates = nullptr;
     bool m_archiveOperationActive = false;

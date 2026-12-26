@@ -70,17 +70,8 @@ void ArchiveTableView::mousePressEvent(QMouseEvent *event) {
         }
         if (index.isValid()) {
             m_dragItemIndex = index;
-            bool alreadySelected = false;
-            if (selectionModel()) {
-                const int clickedRow = index.row();
-                const QModelIndexList selIndexes = selectionModel()->selectedIndexes();
-                for (const QModelIndex &selIdx : selIndexes) {
-                    if (selIdx.row() == clickedRow) {
-                        alreadySelected = true;
-                        break;
-                    }
-                }
-            }
+            const bool alreadySelected = selectionModel()
+                && selectionModel()->isRowSelected(index.row(), QModelIndex());
 
             if (alreadySelected && !(m_modifiers & (Qt::ControlModifier | Qt::MetaModifier | Qt::ShiftModifier))) {
                 // Clicking an already selected item without Ctrl/Cmd/Shift:
@@ -118,14 +109,7 @@ void ArchiveTableView::mouseMoveEvent(QMouseEvent *event) {
                 m_isDraggingItems = true;
                 QModelIndexList selectedRows;
                 if (selectionModel()) {
-                    QSet<int> rowSet;
-                    const QModelIndexList selectedIndexes = selectionModel()->selectedIndexes();
-                    for (const QModelIndex &idx : selectedIndexes) {
-                        if (!rowSet.contains(idx.row())) {
-                            rowSet.insert(idx.row());
-                            selectedRows.append(idx.siblingAtColumn(0));
-                        }
-                    }
+                    selectedRows = selectionModel()->selectedRows(0);
                 }
                 if (selectedRows.isEmpty() && m_dragItemIndex.isValid()) {
                     selectedRows.append(m_dragItemIndex.siblingAtColumn(0));
