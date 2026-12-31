@@ -54,6 +54,10 @@ FavoritesDialog::FavoritesDialog(const QString &currentArchivePath, QWidget *par
         if (FAILED(DwmSetWindowAttribute(hwnd, 20, &darkMode, sizeof(darkMode)))) {
             DwmSetWindowAttribute(hwnd, 19, &darkMode, sizeof(darkMode));
         }
+        COLORREF captionColor = RGB(0x18, 0x19, 0x20);
+        DwmSetWindowAttribute(hwnd, 35, &captionColor, sizeof(captionColor));
+        COLORREF textColor = RGB(0xe5, 0xe7, 0xeb);
+        DwmSetWindowAttribute(hwnd, 36, &textColor, sizeof(textColor));
     }
 #endif
 

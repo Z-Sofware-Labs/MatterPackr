@@ -37,6 +37,10 @@ AboutDialog::AboutDialog(QWidget *parent)
             DwmSetWindowAttribute(hwnd, 19, &useDarkMode,
                                   sizeof(useDarkMode));
         }
+        const COLORREF captionColor = darkMode ? RGB(0x18, 0x19, 0x20) : RGB(0xf8, 0xfa, 0xfc);
+        DwmSetWindowAttribute(hwnd, 35, &captionColor, sizeof(captionColor));
+        const COLORREF textColor = darkMode ? RGB(0xe5, 0xe7, 0xeb) : RGB(0x1e, 0x29, 0x3b);
+        DwmSetWindowAttribute(hwnd, 36, &textColor, sizeof(textColor));
     }
 #endif
 

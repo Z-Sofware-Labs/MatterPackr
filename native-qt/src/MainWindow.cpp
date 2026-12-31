@@ -958,7 +958,8 @@ void MainWindow::createMenus() {
   // =========================================================================
   m_actOptions =
       menuBar->addAction(tr("&Options"), this, &MainWindow::onOptions);
-  m_actOptions->setShortcut(QKeySequence("Ctrl+,"));
+  m_actOptions->setShortcut(QKeySequence::Preferences);
+  m_actOptions->setMenuRole(QAction::PreferencesRole);
 
   // =========================================================================
   // 4. VIEW MENU (Matches MenuBar.tsx)
@@ -997,7 +998,8 @@ void MainWindow::createMenus() {
   m_actCheckForUpdates = helpMenu->addAction(
       tr("Check for &Updates..."), this, &MainWindow::onCheckForUpdates);
   helpMenu->addSeparator();
-  helpMenu->addAction(tr("About MatterPackr..."), this, &MainWindow::onAbout);
+  QAction *actAbout = helpMenu->addAction(tr("About MatterPackr..."), this, &MainWindow::onAbout);
+  actAbout->setMenuRole(QAction::AboutRole);
 }
 
 void MainWindow::createToolBars() {

@@ -13,16 +13,35 @@
 #include <QMenu>
 #include <QVBoxLayout>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <dwmapi.h>
+#endif
+
 NewArchiveDialog::NewArchiveDialog(const QString &archivePath, QWidget *parent)
     : QDialog(parent), m_archivePath(archivePath) {
   setWindowTitle(tr("Set Up New Archive"));
   setModal(true);
   setMinimumSize(520, 430);
-  setWindowFlags(windowFlags() | Qt::WindowMinimizeButtonHint
-                 | Qt::WindowMaximizeButtonHint);
+  setWindowFlags((windowFlags() & ~Qt::WindowContextHelpButtonHint) | Qt::WindowCloseButtonHint);
   setAutoFillBackground(true);
   const bool lightMode =
       qApp->property("matterpackrTheme").toString() == QStringLiteral("light");
+#ifdef Q_OS_WIN
+  if (HWND hwnd = reinterpret_cast<HWND>(winId())) {
+    const BOOL dm = lightMode ? FALSE : TRUE;
+    if (FAILED(DwmSetWindowAttribute(hwnd, 20, &dm, sizeof(dm)))) {
+      DwmSetWindowAttribute(hwnd, 19, &dm, sizeof(dm));
+    }
+    const COLORREF captionColor = lightMode ? RGB(0xf8, 0xfa, 0xfc) : RGB(0x18, 0x19, 0x20);
+    DwmSetWindowAttribute(hwnd, 35, &captionColor, sizeof(captionColor));
+    const COLORREF titleTextColor = lightMode ? RGB(0x1e, 0x29, 0x3b) : RGB(0xe5, 0xe7, 0xeb);
+    DwmSetWindowAttribute(hwnd, 36, &titleTextColor, sizeof(titleTextColor));
+  }
+#endif
   const QString windowColor = lightMode ? QStringLiteral("#f8fafc")
                                         : QStringLiteral("#181920");
   const QString textColor = lightMode ? QStringLiteral("#1e293b")

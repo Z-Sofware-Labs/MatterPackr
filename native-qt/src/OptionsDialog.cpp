@@ -1,5 +1,7 @@
 #include "OptionsDialog.h"
+#include <QApplication>
 #include <QCoreApplication>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -42,18 +44,23 @@ OptionsDialog::OptionsDialog(QWidget *parent) : QDialog(parent) {
 }
 
 bool OptionsDialog::isDarkModeActive() const {
-  QString theme = themeMode();
-  if (theme == "device") {
+  const QString activeTheme = qApp->property("matterpackrTheme").toString();
+  if (!activeTheme.isEmpty()) {
+    return activeTheme != QStringLiteral("light");
+  }
+  QSettings settings("MatterPackr", "MatterPackr");
+  const QString savedTheme = settings.value("themeMode", "dark").toString();
+  if (savedTheme == QStringLiteral("device")) {
 #ifdef Q_OS_WIN
     QSettings winTheme("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
                        QSettings::NativeFormat);
-    bool lightTheme = winTheme.value("AppsUseLightTheme", 0).toInt() != 0;
+    const bool lightTheme = winTheme.value("AppsUseLightTheme", 0).toInt() != 0;
     return !lightTheme;
 #else
     return true;
 #endif
   }
-  return theme != "light";
+  return savedTheme != QStringLiteral("light");
 }
 
 void OptionsDialog::applyThemeStyles() {
@@ -341,6 +348,7 @@ void OptionsDialog::setupUi() {
   m_lblChkDesc = new QLabel(tr("Enables checkbox columns for touch and "
                                    "single-click multi-file batch operations."),
                                 grpView);
+  m_lblChkDesc->setWordWrap(true);
   layoutView->addWidget(m_lblChkDesc);
   layoutAppearance->addWidget(grpView);
 
@@ -366,9 +374,6 @@ void OptionsDialog::setupUi() {
   m_themeGroup->addButton(m_radLightTheme, 1);
   m_themeGroup->addButton(m_radDarkTheme, 2);
 
-  connect(m_themeGroup, &QButtonGroup::buttonClicked, this,
-          [this](QAbstractButton *) { applyThemeStyles(); });
-
   layoutTheme->addWidget(m_radDeviceTheme);
   layoutTheme->addWidget(m_radLightTheme);
   layoutTheme->addWidget(m_radDarkTheme);
@@ -380,26 +385,28 @@ void OptionsDialog::setupUi() {
   mainLayout->addWidget(m_tabWidget);
 
   // =========================================================================
-  // DIALOG ACTION BUTTONS (OK, Cancel, Apply)
+  // DIALOG ACTION BUTTONS (OS-native button order via QDialogButtonBox)
   // =========================================================================
-  auto *buttonLayout = new QHBoxLayout();
-  buttonLayout->addStretch();
+  auto *buttonBox = new QDialogButtonBox(
+      QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::Apply,
+      this);
+  m_btnOk = buttonBox->button(QDialogButtonBox::Ok);
+  m_btnCancel = buttonBox->button(QDialogButtonBox::Cancel);
+  m_btnApply = buttonBox->button(QDialogButtonBox::Apply);
 
-  m_btnOk = new QPushButton(tr("OK"), this);
-  m_btnOk->setObjectName("btnPrimary");
-  m_btnOk->setDefault(true);
-  connect(m_btnOk, &QPushButton::clicked, this, &OptionsDialog::onOk);
-  buttonLayout->addWidget(m_btnOk);
+  if (m_btnOk) {
+    m_btnOk->setObjectName("btnPrimary");
+    m_btnOk->setDefault(true);
+    connect(m_btnOk, &QPushButton::clicked, this, &OptionsDialog::onOk);
+  }
+  if (m_btnCancel) {
+    connect(m_btnCancel, &QPushButton::clicked, this, &QDialog::reject);
+  }
+  if (m_btnApply) {
+    connect(m_btnApply, &QPushButton::clicked, this, &OptionsDialog::onApply);
+  }
 
-  m_btnCancel = new QPushButton(tr("Cancel"), this);
-  connect(m_btnCancel, &QPushButton::clicked, this, &QDialog::reject);
-  buttonLayout->addWidget(m_btnCancel);
-
-  m_btnApply = new QPushButton(tr("Apply"), this);
-  connect(m_btnApply, &QPushButton::clicked, this, &OptionsDialog::onApply);
-  buttonLayout->addWidget(m_btnApply);
-
-  mainLayout->addLayout(buttonLayout);
+  mainLayout->addWidget(buttonBox);
 }
 
 void OptionsDialog::loadSettings() {
@@ -516,6 +523,7 @@ void OptionsDialog::onApply() {
   saveSettings();
   registerFileAssociations(selectedAssociations());
   emit settingsApplied();
+  applyThemeStyles();
 }
 
 void OptionsDialog::onOk() {
