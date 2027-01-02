@@ -94,6 +94,12 @@ jobs:
           # Deploy Qt dependencies into the .app bundle
           macdeployqt native-qt/build/MatterPackr.app -always-overwrite
 
+          # Safety fallback: if AGL.framework is still referenced by the binary, bundle the stub inside Contents/Frameworks
+          if otool -L native-qt/build/MatterPackr.app/Contents/MacOS/MatterPackr | grep -q "AGL.framework"; then
+            mkdir -p native-qt/build/MatterPackr.app/Contents/Frameworks
+            cp -R native-qt/build/Frameworks/AGL.framework native-qt/build/MatterPackr.app/Contents/Frameworks/
+          fi
+
           # Re-sign the final bundle with a valid ad-hoc signature after macdeployqt/plutil edits
           codesign --force --deep --sign - native-qt/build/MatterPackr.app
 

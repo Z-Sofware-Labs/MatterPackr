@@ -364,8 +364,8 @@ elseif(APPLE)
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.matterpackr.archiver"
     )
     target_link_libraries(MatterPackr PRIVATE "-framework CoreServices")
-    # macOS 14+ / Xcode 15+ deprecated AGL.framework; create a dummy target/link flag to satisfy legacy Qt6.6 CMake files
-    target_link_options(MatterPackr PRIVATE "-Wl,-needed_framework,OpenGL")
+    # macOS 14+ / Xcode 15+ deprecated AGL.framework; strip unused dylib references (like stub AGL) while keeping OpenGL
+    target_link_options(MatterPackr PRIVATE "-Wl,-dead_strip_dylibs" "-Wl,-needed_framework,OpenGL")
 else()
     target_link_options(MatterPackr PRIVATE "$<$<CONFIG:Release>:-Wl,--gc-sections,-s>")
 endif()
