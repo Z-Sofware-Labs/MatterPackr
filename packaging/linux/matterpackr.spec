@@ -1,5 +1,5 @@
 Name:           matterpackr
-Version:        3.2.4
+Version:        3.2.5
 Release:        1%{?dist}
 Summary:        Modern Multi-Threaded Compression & Archive Utility
 License:        Proprietary
@@ -27,6 +27,8 @@ cp %{workspace_root}/packaging/linux/icons/hicolor/256x256/mimetypes/*.png %{bui
 /usr/share/icons/hicolor/256x256/mimetypes/*.png
 
 %changelog
+* Sat Jan 02 2027 Z Software Labs - 3.2.5-1
+- Release version 3.2.5
 * Fri Jan 01 2027 Z Software Labs - 3.2.4-1
 - Release version 3.2.4
 * Sat Dec 26 2026 Z Software Labs - 3.2.3-1
