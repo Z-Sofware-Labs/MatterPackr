@@ -94,6 +94,9 @@ jobs:
           # Deploy Qt dependencies into the .app bundle
           macdeployqt native-qt/build/MatterPackr.app -always-overwrite
 
+          # Re-sign the final bundle with a valid ad-hoc signature after macdeployqt/plutil edits
+          codesign --force --deep --sign - native-qt/build/MatterPackr.app
+
           # Stage DMG contents with Applications drag-and-drop symlink
           DMG_STAGE="native-qt/build/dmg-stage"
           rm -rf "$DMG_STAGE"
