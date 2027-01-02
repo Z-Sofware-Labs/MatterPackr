@@ -37,7 +37,7 @@ jobs:
       - name: Install Qt 6 (jurplel/install-qt-action)
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.6.2'
+          version: ${{ matrix.os == 'macos-latest' && '6.8.3' || '6.6.2' }}
           arch: ${{ matrix.os == 'windows-latest' && 'win64_msvc2019_64' || '' }}
           install-deps: 'false'
 
@@ -57,15 +57,9 @@ jobs:
         if: matrix.os == 'windows-latest'
         uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Setup macOS OpenGL / AGL Compatibility
-        if: matrix.os == 'macos-latest'
-        run: |
-          mkdir -p native-qt/build/Frameworks/AGL.framework
-          echo "void stub_agl(void) {}" | clang -x c - -shared -arch arm64 -install_name "@rpath/AGL.framework/AGL" -o native-qt/build/Frameworks/AGL.framework/AGL
-
       - name: Configure CMake
         run: |
-          cmake -B native-qt/build -S native-qt -G "Ninja" -DCMAKE_BUILD_TYPE=Release -DCMAKE_FRAMEWORK_PATH="$PWD/native-qt/build/Frameworks"
+          cmake -B native-qt/build -S native-qt -G "Ninja" -DCMAKE_BUILD_TYPE=Release
 
       - name: Build MatterPackr
         run: |
@@ -94,14 +88,12 @@ jobs:
           # Deploy Qt dependencies into the .app bundle
           macdeployqt native-qt/build/MatterPackr.app -always-overwrite
 
-          # Safety fallback: if AGL.framework is still referenced by the binary, bundle the stub inside Contents/Frameworks
-          if otool -L native-qt/build/MatterPackr.app/Contents/MacOS/MatterPackr | grep -q "AGL.framework"; then
-            mkdir -p native-qt/build/MatterPackr.app/Contents/Frameworks
-            cp -R native-qt/build/Frameworks/AGL.framework native-qt/build/MatterPackr.app/Contents/Frameworks/
-          fi
-
-          # Re-sign the final bundle with a valid ad-hoc signature after macdeployqt/plutil edits
-          codesign --force --deep --sign - native-qt/build/MatterPackr.app
+          # Sign nested plugins, dylibs, frameworks, and app bundle inside-out (avoids deprecated --deep)
+          find native-qt/build/MatterPackr.app/Contents/PlugIns -type f -name "*.dylib" -exec codesign --force --sign - {} \;
+          find native-qt/build/MatterPackr.app/Contents/Frameworks -type f -name "*.dylib" -exec codesign --force --sign - {} \;
+          find native-qt/build/MatterPackr.app/Contents/Frameworks -maxdepth 1 -type d -name "*.framework" -exec codesign --force --sign - {} \;
+          codesign --force --sign - native-qt/build/MatterPackr.app
+          codesign --verify --deep --strict --verbose=2 native-qt/build/MatterPackr.app
 
           # Stage DMG contents with Applications drag-and-drop symlink
           DMG_STAGE="native-qt/build/dmg-stage"
