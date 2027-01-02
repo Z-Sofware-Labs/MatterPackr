@@ -91,12 +91,18 @@ jobs:
           cp native-qt/resources/macos/*.icns native-qt/build/MatterPackr.app/Contents/Resources/
           plutil -replace CFBundleIconFile -string "MatterPackr.icns" native-qt/build/MatterPackr.app/Contents/Info.plist
           
-          # Deploy Qt dependencies and generate DMG
-          macdeployqt native-qt/build/MatterPackr.app -dmg -always-overwrite
-          if [ -f native-qt/build/MatterPackr.dmg ]; then
-            cp native-qt/build/MatterPackr.dmg MatterPackr-v3.2.4-macos-universal.dmg
-          fi
-          
+          # Deploy Qt dependencies into the .app bundle
+          macdeployqt native-qt/build/MatterPackr.app -always-overwrite
+
+          # Stage DMG contents with Applications drag-and-drop symlink
+          DMG_STAGE="native-qt/build/dmg-stage"
+          rm -rf "$DMG_STAGE"
+          mkdir -p "$DMG_STAGE"
+          cp -R native-qt/build/MatterPackr.app "$DMG_STAGE/"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          hdiutil create -volname "MatterPackr" -srcfolder "$DMG_STAGE" -ov -format UDZO MatterPackr-v3.2.4-macos-universal.dmg
+          rm -rf "$DMG_STAGE"
+
           # Also package ZIP containing the .app bundle
           ditto -c -k --keepParent native-qt/build/MatterPackr.app MatterPackr-v3.2.4-macos-universal.zip
 
